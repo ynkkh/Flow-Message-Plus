@@ -268,6 +268,8 @@ fun HomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    var channel by rememberSaveable { mutableStateOf(ChannelFilter.ALL) }
+    val notices by WhatsAppListener.notices.collectAsStateWithLifecycle()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var homeTop by remember { mutableStateOf(0f) }
     var launcherTop by remember { mutableStateOf<Float?>(null) }
@@ -723,14 +725,24 @@ fun HomeScreen(
                 val pageConversations = if (activePage) uiState.conversations else uiState.adjacentConversations[tab]
                 val pageReady = pageConversations != null
                 val otpReady = activePage && uiState.otpReady
+                val combined = tab == HomeMessageFilter.ALL && !searchActive &&
+                    uiState.dateFilter == null && !uiState.isSelectionMode
+                val filter = if (combined) channel else ChannelFilter.SMS
+                val noticeMap = remember(notices) { notices.associateBy { "wa:" + it.key } }
+                val conversations = remember(pageConversations, filter, noticeMap) {
+                    val previews = noticeMap.map { (id, notice) ->
+                        Conversation(id = id, title = notice.title, lastMessageTimestamp = notice.time)
+                    }
+                    mergeInbox(filter, pageConversations.orEmpty(), previews,
+                        Conversation::isPinned, Conversation::lastMessageTimestamp)
+                }
                 val showEmptyState = uiState.isReady && if (otpTab) {
                     otpReady && otpItems.isEmpty()
                 } else {
-                    pageConversations?.isEmpty() == true && uiState.inbox?.loading != true && uiState.inbox?.failed != true
+                    pageReady && conversations.isEmpty() && filter != ChannelFilter.WHATSAPP && uiState.inbox?.loading != true && uiState.inbox?.failed != true
                 }
                 val showActiveDateFilter = !uiState.isSelectionMode && !dateEditor.visible
                 val firstConversationIndex = if (showActiveDateFilter && uiState.dateFilter != null) 6 else 5
-                val conversations = pageConversations.orEmpty()
                 LazyColumn(
                     state = pageListState,
                     modifier = Modifier.fillMaxSize(),
@@ -740,7 +752,10 @@ fun HomeScreen(
                     )
                 ) {
                     item(key = "header_collapse_spacer") {
-                        Spacer(modifier = Modifier.height(collapseDistance + 4.dp))
+                        Column {
+                            Spacer(modifier = Modifier.height(collapseDistance + 4.dp))
+                            if (combined) ChannelControls(channel) { channel = it }
+                        }
                     }
 
                     item(key = "default_sms_banner") {
@@ -863,6 +878,9 @@ fun HomeScreen(
                         }
                     }
                     when {
+                        filter == ChannelFilter.WHATSAPP && conversations.isEmpty() -> {
+                            item { Text("Geen actieve WhatsApp-meldingen", Modifier.padding(16.dp)) }
+                        }
                         otpTab && !otpReady -> {
                             items(3, key = { idx -> "otp_skeleton_$idx" }) { idx ->
                                 ConversationSkeleton(index = idx, pulseAlpha = loadingPulse)
@@ -909,6 +927,11 @@ fun HomeScreen(
                                 contentType = { "conversation" }
                             ) { index ->
                                 val conv = conversations[index]
+                                val notice = noticeMap[conv.id]
+                                if (notice != null) {
+                                    NoticeRow(notice)
+                                    return@items
+                                }
                                 com.flowmessage.util.StartupProfiler.logFirstConvItemIfNeeded(conv.id)
                                 val isSelected = conv.id in uiState.selectedIds || contextConv?.id == conv.id
                                 val locked = privacy.isChatLocked(conv.id, conv.phoneNumber)

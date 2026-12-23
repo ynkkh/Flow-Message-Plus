@@ -99,7 +99,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.axeon.flowmessage"
+        applicationId = "com.axeon.flowmessage.combined"
         providers.gradleProperty("targetAbi").orNull?.let { ndk.abiFilters.add(it) }
         minSdk = 26
         targetSdk = 36
