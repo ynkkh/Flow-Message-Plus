@@ -929,7 +929,7 @@ fun HomeScreen(
                                 val conv = conversations[index]
                                 val notice = noticeMap[conv.id]
                                 if (notice != null) {
-                                    NoticeRow(notice)
+                                    NoticeRow(notice, conv, uiState.settings.use24HourTime)
                                     return@items
                                 }
                                 com.flowmessage.util.StartupProfiler.logFirstConvItemIfNeeded(conv.id)
