@@ -29,3 +29,19 @@ en geen ondersteuning voor nieuwe WhatsApp-chats of bijlagen. Meldingen kunnen
 gegroepeerd, verborgen of afwezig zijn. Zoeken, datumfilters, selectie en andere
 categorieën werken alleen op sms/mms. De oorspronkelijke README en PRIVACY.md
 beschrijven de basisapp. Zie README voor de bouwinstructies.
+
+## Testversie 2
+
+Open het filter WhatsApp en tik op **Opnieuw uitlezen** terwijl de melding
+in de Android-meldingenlijst staat. De tellers bevatten geen berichttekst.
+
+- **Actief** telt de meldingen van com.whatsapp die Android beschikbaar stelt.
+- **Getoond** telt de rijen, inclusief een eventuele samenvatting als er geen
+  leesbare afzonderlijke meldingen in dezelfde groep staan.
+- **Updates** telt nieuwe en bijgewerkte meldingen sinds de service is gestart.
+  **Verwijderd** telt de verwijderingen. Deze cijfers zijn geen berichtentelling.
+- **Overgeslagen** omvat onder meer oproepen, voortgang en onleesbare meldingen.
+  **Ander profiel** wordt alleen geteld als Android de melding doorgeeft.
+
+WhatsApp Business heeft een andere pakketnaam en blijft uitgesloten.
+De verruimde herkenning kan ook andere WhatsApp-meldingen met tekst tonen.

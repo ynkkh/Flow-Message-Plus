@@ -17,15 +17,26 @@ class WhatsAppListener : NotificationListenerService() {
         internal val notices = current.asStateFlow()
         private val online = MutableStateFlow(false)
         internal val connected = online.asStateFlow()
+        private val status = MutableStateFlow("")
+        internal val diagnostics = status.asStateFlow()
+        private var listener: WhatsAppListener? = null
+        internal fun refresh() { listener?.scan() }
     }
 
+    private var received = 0
+    private var removed = 0
+
     override fun onListenerConnected() {
+        listener = this
         online.value = true
-        current.value = activeNotifications.orEmpty().mapNotNull { parse(it) }
+        scan()
     }
 
     override fun onListenerDisconnected() {
+        if (listener !== this) return
+        listener = null
         current.value = emptyList()
+        status.value = ""
         online.value = false
     }
 
@@ -34,27 +45,71 @@ class WhatsAppListener : NotificationListenerService() {
         super.onDestroy()
     }
 
+    private fun scan() {
+        val active = runCatching { activeNotifications }.getOrNull()
+        if (active == null) {
+            current.value = emptyList()
+            status.value = "Android gaf geen lijst terug. Probeer opnieuw."
+            return
+        }
+        val wa = active.filter { it.packageName == "com.whatsapp" }
+        val local = wa.filter { it.user == android.os.Process.myUserHandle() }
+        val rows = mutableListOf<Notice>()
+        val summaries = mutableListOf<Pair<String, Notice>>()
+        val groups = mutableSetOf<String>()
+        var unreadable = 0
+        for (s in local) {
+            val row = runCatching { parse(s) }.getOrNull()
+            if (row == null) {
+                unreadable++
+            } else if (s.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+                summaries.add(s.groupKey to row)
+            } else {
+                rows.add(row)
+                groups.add(s.groupKey)
+            }
+        }
+        for ((key, row) in summaries) if (key !in groups) rows.add(row)
+        current.value = rows
+        status.value = "WhatsApp · actief ${wa.size} · getoond ${rows.size}\n" +
+            "Updates $received · verwijderd $removed\n" +
+            "Samenvattingen ${summaries.size} · overgeslagen $unreadable · ander profiel ${wa.size - local.size}"
+    }
+
     private fun parse(s: StatusBarNotification): Notice? {
-        if (s.packageName != "com.whatsapp" || s.user != android.os.Process.myUserHandle()) return null
         val n = s.notification
-        if (n.category != Notification.CATEGORY_MESSAGE ||
-            n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
-        val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return null
-        val body = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return null
-        val reply = n.actions?.firstOrNull { action ->
+        val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        val extras = n.extras
+        fun field(key: String) = extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }
+        @Suppress("DEPRECATION")
+        val message = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            ?.filterIsInstance<android.os.Bundle>()?.lastOrNull()
+        val reply = if (summary) null else n.actions?.firstOrNull { action ->
             action.actionIntent?.creatorPackage == s.packageName &&
                 action.remoteInputs?.any { it.allowFreeFormInput } == true
         }
-        return Notice(s.key, title, body, s.postTime, reply)
+        if (n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_PROGRESS ||
+            n.category == Notification.CATEGORY_SERVICE || n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
+        val title = field(Notification.EXTRA_TITLE) ?: field(Notification.EXTRA_CONVERSATION_TITLE)
+            ?: field(Notification.EXTRA_TITLE_BIG) ?: "WhatsApp"
+        val body = message?.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() }
+            ?: field(Notification.EXTRA_BIG_TEXT) ?: field(Notification.EXTRA_TEXT)
+            ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.lastOrNull()?.toString()
+            ?: if (message != null || reply != null || summary || n.category == Notification.CATEGORY_MESSAGE)
+                "Geen berichttekst beschikbaar" else return null
+        return Notice(s.key, if (summary) "Samenvatting · $title" else title, body, s.postTime, reply)
     }
 
     override fun onNotificationPosted(s: StatusBarNotification) {
-        if (s.packageName != "com.whatsapp") return
-        current.value = current.value.filterNot { it.key == s.key } + listOfNotNull(parse(s))
+        if (s.packageName != "com.whatsapp" || listener !== this) return
+        received++
+        scan()
     }
 
     override fun onNotificationRemoved(s: StatusBarNotification) {
-        if (s.packageName == "com.whatsapp") current.value = current.value.filterNot { it.key == s.key }
+        if (s.packageName != "com.whatsapp" || listener !== this) return
+        removed++
+        scan()
     }
 }
 

@@ -32,6 +32,13 @@ internal fun ChannelControls(filter: ChannelFilter, select: (ChannelFilter) -> U
             }
         }
         if (filter == ChannelFilter.WHATSAPP) {
+            if (connected) {
+                val diagnostics by WhatsAppListener.diagnostics.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { WhatsAppListener.refresh() }
+                Text("Meldingsservice verbonden · test 2", style = MaterialTheme.typography.titleSmall)
+                Text(diagnostics, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { WhatsAppListener.refresh() }) { Text("Opnieuw uitlezen") }
+            }
             Text(if (connected) "Alleen actieve meldingen. Gewiste meldingen verdwijnen hier ook."
                 else "Android geeft toegang tot alle meldingen. Flow Plus filtert op WhatsApp en bewaart de inhoud alleen in het geheugen.")
             TextButton(onClick = {
